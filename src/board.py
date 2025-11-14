@@ -36,10 +36,6 @@ class Board:
                     sound = Sound(
                         os.path.join('assets/sounds/capture.wav'))
                     sound.play()
-            
-            # pawn promotion
-            else:
-                self.check_promotion(piece, final)
 
         # king castling
         if isinstance(piece, King):
@@ -61,11 +57,117 @@ class Board:
         return move in piece.moves
 
     def check_promotion(self, piece, final):
+        """Check if pawn needs promotion - returns True if promotion needed"""
         if final.row == 0 or final.row == 7:
-            self.squares[final.row][final.col].piece = Queen(piece.color)
+            return True
+        return False
+
+    def promote_pawn(self, final, promoted_piece):
+        """Promote pawn to the selected piece"""
+        self.squares[final.row][final.col].piece = promoted_piece
 
     def castling(self, initial, final):
         return abs(initial.col - final.col) == 2
+
+    def is_checkmate(self, color):
+        """Check if the given color is in checkmate"""
+        # First check if king is in check
+        if not self.is_in_check(color):
+            return False
+
+        # Check if any piece can make a legal move
+        for row in range(ROWS):
+            for col in range(COLS):
+                if self.squares[row][col].has_team_piece(color):
+                    piece = self.squares[row][col].piece
+                    self.calc_moves(piece, row, col, bool=True)
+                    if len(piece.moves) > 0:
+                        return False
+
+        return True
+
+    def is_stalemate(self, color):
+        """Check if the given color is in stalemate"""
+        # Stalemate: not in check but no legal moves
+        if self.is_in_check(color):
+            return False
+
+        # Check if any piece can make a legal move
+        for row in range(ROWS):
+            for col in range(COLS):
+                if self.squares[row][col].has_team_piece(color):
+                    piece = self.squares[row][col].piece
+                    self.calc_moves(piece, row, col, bool=True)
+                    if len(piece.moves) > 0:
+                        return False
+
+        return True
+
+    def is_in_check(self, color):
+        """Check if the given color's king is in check"""
+        # Find the king
+        king_pos = None
+        for row in range(ROWS):
+            for col in range(COLS):
+                if self.squares[row][col].has_piece():
+                    piece = self.squares[row][col].piece
+                    if isinstance(piece, King) and piece.color == color:
+                        king_pos = (row, col)
+                        break
+            if king_pos:
+                break
+
+        if not king_pos:
+            return False
+
+        # Check if any enemy piece can attack the king
+        for row in range(ROWS):
+            for col in range(COLS):
+                if self.squares[row][col].has_enemy_piece(color):
+                    piece = self.squares[row][col].piece
+                    self.calc_moves(piece, row, col, bool=False)
+                    for move in piece.moves:
+                        if move.final.row == king_pos[0] and move.final.col == king_pos[1]:
+                            return True
+
+        return False
+
+    def is_insufficient_material(self):
+        """Check if there's insufficient material for checkmate"""
+        pieces = []
+        for row in range(ROWS):
+            for col in range(COLS):
+                if self.squares[row][col].has_piece():
+                    piece = self.squares[row][col].piece
+                    pieces.append(piece)
+
+        # King vs King
+        if len(pieces) == 2:
+            return True
+
+        # King + minor piece vs King
+        if len(pieces) == 3:
+            for piece in pieces:
+                if isinstance(piece, (Knight, Bishop)):
+                    return True
+
+        # King + Bishop vs King + Bishop (same color squares)
+        if len(pieces) == 4:
+            bishops = [p for p in pieces if isinstance(p, Bishop)]
+            if len(bishops) == 2:
+                # Find bishop positions
+                bishop_squares = []
+                for row in range(ROWS):
+                    for col in range(COLS):
+                        if self.squares[row][col].has_piece():
+                            piece = self.squares[row][col].piece
+                            if isinstance(piece, Bishop):
+                                bishop_squares.append((row + col) % 2)
+
+                if len(bishop_squares) == 2 and bishop_squares[0] == bishop_squares[1]:
+                    return True
+
+        return False
 
     def set_true_en_passant(self, piece):
         
@@ -221,13 +323,12 @@ class Board:
                         final = Square(possible_move_row, possible_move_col, final_piece)
                         # create new move
                         move = Move(initial, final)
-                        
+
                         # check potencial checks
                         if bool:
                             if not self.in_check(piece, move):
                                 # append new move
                                 piece.add_move(move)
-                            else: break
                         else:
                             # append new move
                             piece.add_move(move)
@@ -309,7 +410,6 @@ class Board:
                             if not self.in_check(piece, move):
                                 # append new move
                                 piece.add_move(move)
-                            else: break
                         else:
                             # append new move
                             piece.add_move(move)
